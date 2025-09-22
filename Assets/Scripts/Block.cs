@@ -135,38 +135,56 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
 
     private bool IsMatch(Block block)
     {
-        int lineA = 1 + CountDir(block, DIR[(int)HexDir.NE]) + 
-            CountDir(block, DIR[(int)HexDir.SW]);
-        if (lineA >= 3) return true;
+        HashSet<Block> matched = new HashSet<Block>();
 
-        int lineB = 1 + CountDir(block, DIR[(int)HexDir.N]) + 
-            CountDir(block, DIR[(int)HexDir.S]);
-        if (lineB >= 3) return true;
+        CountDir(block, DIR[(int)HexDir.NE], matched);
+        CountDir(block, DIR[(int)HexDir.SW], matched);
+        int lineAntiDiag = matched.Count;
+        if (lineAntiDiag >= 3)
+        {
+            StartCoroutine(DestroyBlock(matched));
+            return true;
+        }
+        else matched.Clear();
 
-        int lineC = 1 + CountDir(block, DIR[(int)HexDir.NW]) + 
-            CountDir(block, DIR[(int)HexDir.SE]);
-        if (lineC >= 3) return true;
+        CountDir(block, DIR[(int)HexDir.N], matched);
+        CountDir(block, DIR[(int)HexDir.S], matched);
+        int lineCol = matched.Count;
+        if (lineCol >= 3)
+        {
+            StartCoroutine(DestroyBlock(matched));
+            return true;
+        }
+        else matched.Clear();
+
+        CountDir(block, DIR[(int)HexDir.NW], matched);
+        CountDir(block, DIR[(int)HexDir.SE], matched);
+        int lineDiag = matched.Count;
+        if (lineDiag >= 3)
+        {
+            StartCoroutine(DestroyBlock(matched));
+            return true;
+        }
+        else matched.Clear();
 
         return false;
     }
 
-    private int CountDir(Block start, Vector2 dir)
+    private void CountDir(Block start, Vector2 dir,in HashSet<Block> matched)
     {
-        int cnt = 0;
 
         Block curr = start;
+        matched.Add(curr);
         for(int i =0; i< 10; ++i)
         {
             Block next = FindNextNeighbor(curr, dir);
             if (next == null) break;
             if (next.blockType != start.blockType) break;
-
-            cnt++;
+            matched.Add(next);
 
             curr = next;
         }
 
-        return cnt;
     }
 
     private Block FindNextNeighbor(Block from,Vector2 dir)
@@ -188,6 +206,20 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
         }
 
         return neighbor;
+    }
+
+    private IEnumerator DestroyBlock(HashSet<Block> matched)
+    {
+
+        var list = new List<Block>(matched);
+        BoardManager.Instance.IncreamentScore(list.Count);
+        foreach (var block in list)
+        {
+            if (block)
+                Destroy(block.gameObject);
+
+        }
+        yield return null;
     }
 
     private IEnumerator SwapBlock(Block a, Block b)

@@ -21,20 +21,40 @@ public class BoardData
 
 public class BoardManager : MonoBehaviour
 {
-    public  static float NeigborDist { get; private set; }
+    #region Singleton
+    public static BoardManager Instance { get; private set; }
+    private void SingleTon()
+    {
+        Instance = this;
+    }
+    #endregion
+    public static float NeigborDist { get; private set; }
+    public const int BASIC_SCORE = 20;
 
+    [Header("Prefab")]
     [SerializeField] private GameObject blockPrefab;
     [SerializeField] private GameObject jackBlockPrefab;
 
+    [Header("RectTransform")]
     [SerializeField] private RectTransform blockContainer;
 
     [SerializeField] private List<RectTransform> anchors;
     [SerializeField] private RectTransform neighborAnchorA;
     [SerializeField] private RectTransform neighborAnchorB;
 
+    [Header("Game Info")]
+    [SerializeField] private int score = 0;
+    public int Score => score;
+
     private int[] boardStart;
     private BoardData mapData;
 
+    public void IncreamentScore(int cnt) { score += cnt * BASIC_SCORE; }
+
+    private void Awake()
+    {
+        SingleTon();
+    }
     void Start()
     {
         TextAsset mapJson = Resources.Load<TextAsset>("Json/boardMap");
