@@ -1,6 +1,7 @@
 using NUnit.Framework.Internal;
 using System.Collections;
 using System.Collections.Generic;
+using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -113,7 +114,6 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
         }
 
         hasSwappedThisDrag = true;
-        bool match = false;
 
         // 레이 재히트 방지
         if (coll) coll.enabled = false;
@@ -130,10 +130,67 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
         //Debug.Log(BoardManager.NeigborDist);
         //if (dist > BoardManager.NeigborDist) return;
 
-        StartCoroutine(SwapBlock(this, other, match));
+        StartCoroutine(SwapBlock(this, other));
     }
 
-    private IEnumerator SwapBlock(Block a, Block b, bool match)
+    private bool IsMatch(Block block)
+    {
+        int lineA = 1 + CountDir(block, DIR[(int)HexDir.NE]) + 
+            CountDir(block, DIR[(int)HexDir.SW]);
+        if (lineA >= 3) return true;
+
+        int lineB = 1 + CountDir(block, DIR[(int)HexDir.N]) + 
+            CountDir(block, DIR[(int)HexDir.S]);
+        if (lineB >= 3) return true;
+
+        int lineC = 1 + CountDir(block, DIR[(int)HexDir.NW]) + 
+            CountDir(block, DIR[(int)HexDir.SE]);
+        if (lineC >= 3) return true;
+
+        return false;
+    }
+
+    private int CountDir(Block start, Vector2 dir)
+    {
+        int cnt = 0;
+
+        Block curr = start;
+        for(int i =0; i< 10; ++i)
+        {
+            Block next = FindNextNeighbor(curr, dir);
+            if (next == null) break;
+            if (next.blockType != start.blockType) break;
+
+            cnt++;
+
+            curr = next;
+        }
+
+        return cnt;
+    }
+
+    private Block FindNextNeighbor(Block from,Vector2 dir)
+    {
+        Vector2 origin = from.coll.bounds.center;
+
+        float step = 80f;
+        float dist = step * 1.25f;
+
+        var hits = Physics2D.RaycastAll(origin, dir, dist, tileLayer);
+        if (hits == null || hits.Length == 0) return null;
+
+        Block neighbor = null;
+        foreach (var hit  in hits)
+        {
+            if (hit.collider == from.coll) continue;
+            neighbor = hit.collider.GetComponent<Block>();
+            if (neighbor != null) break;
+        }
+
+        return neighbor;
+    }
+
+    private IEnumerator SwapBlock(Block a, Block b)
     {
         Vector2 aStart = a.rt.anchoredPosition;
         Vector2 bStart = b.rt.anchoredPosition;
@@ -141,6 +198,9 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
         Vector2 bTarget = aStart;
 
         yield return MoveBlocks(a, b, aStart, aTarget, bStart, bTarget, swapDuration);
+
+        bool match = IsMatch(a) || IsMatch(b);
+
         if (!match)
         {
             yield return null;
