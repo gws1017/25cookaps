@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using UnityEngine.UI;
 using UnityEngine;
 using Newtonsoft.Json;
+using static UnityEngine.GraphicsBuffer;
+using UnityEngine.LightTransport;
 
 [System.Serializable]
 public class Board
@@ -19,19 +21,20 @@ public class BoardData
 
 public class BoardManager : MonoBehaviour
 {
+    public  static float NeigborDist { get; private set; }
+
     [SerializeField] private GameObject blockPrefab;
     [SerializeField] private GameObject jackBlockPrefab;
 
     [SerializeField] private RectTransform blockContainer;
 
     [SerializeField] private List<RectTransform> anchors;
-
-    [SerializeField] private float xOffset = 20f;
-    [SerializeField] private float yOffset = 8f;
+    [SerializeField] private RectTransform neighborAnchorA;
+    [SerializeField] private RectTransform neighborAnchorB;
 
     private int[] boardStart;
     private BoardData mapData;
-    // Start is called once before the first execution of Update after the MonoBehaviour is created
+
     void Start()
     {
         TextAsset mapJson = Resources.Load<TextAsset>("Json/boardMap");
@@ -40,11 +43,13 @@ public class BoardManager : MonoBehaviour
         InitializeBoard(mapData.root[0].board);
     }
 
-    void InitializeBoard(string[][] boardMap)
+    private void InitializeBoard(string[][] boardMap)
     {
         int rCnt = boardMap.Length;
 
         boardStart = new int[rCnt];
+
+        CalculateNeighborDist();
 
         int startidx = 0;
         for(int i =0; i< rCnt; ++i)
@@ -71,14 +76,22 @@ public class BoardManager : MonoBehaviour
 
                     var rt = go.GetComponent<RectTransform>();
                     if(rt) rt.anchoredPosition = localPos;
-
                     var block = go.GetComponent<Block>();
                     if (block) block.SetBlockTexture(token);
                 }
             }
         }
     }
-    int LinearIndex(int i, int j)
+    private void CalculateNeighborDist()
+    {
+
+        Vector2 pa = neighborAnchorA.anchoredPosition;
+        Vector2 pb = neighborAnchorB.anchoredPosition;
+
+        NeigborDist = Vector2.Distance(pa, pb);
+    }
+
+    private int LinearIndex(int i, int j)
     {
         if (i < 0 || i >= boardStart.Length) throw new System.IndexOutOfRangeException($"col {i}");
         int start = boardStart[i];
@@ -87,7 +100,7 @@ public class BoardManager : MonoBehaviour
         if (j < 0 || j >= len) throw new System.IndexOutOfRangeException($"col {j} in row {i} (len {len})");
         return start + j;
     }
-    Vector2 GetBoardLocalPos(int i, int j)
+    private Vector2 GetBoardLocalPos(int i, int j)
     {
         RectTransform rt = anchors[LinearIndex(i,j)];
 
@@ -103,20 +116,4 @@ public class BoardManager : MonoBehaviour
         return local;
     }
 
-    void SetBlockTexture(GameObject go, string token)
-    {
-        var image = go.GetComponent<Image>();
-
-        if (!image) return;
-
-        switch(token)
-        {
-            case "g": image.sprite = Resources.Load<Sprite>("Textures/Block_g"); break;
-            case "b": image.sprite = Resources.Load<Sprite>("Textures/Block_o"); break; //파란색 텍스처없어서 오렌지로 대체함
-            case "r": image.sprite = Resources.Load<Sprite>("Textures/Block_r"); break;
-            case "y": image.sprite = Resources.Load<Sprite>("Textures/Block_y"); break;
-            case "pp": image.sprite = Resources.Load<Sprite>("Textures/Block_pp"); break;
-            case "p": image.sprite = Resources.Load<Sprite>("Textures/Block_p"); break;
-        }
-    }
 }

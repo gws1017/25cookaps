@@ -1,12 +1,58 @@
+using NUnit.Framework.Internal;
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using static UnityEngine.GraphicsBuffer;
+
 
 public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDragHandler
 {
-    [SerializeField] private Block[] neighbors = new Block[6];
+    public enum HexDir
+    {
+        NE,N,NW,SW, S, SE
+    }
+
+    [SerializeField] private GameObject[] neighbors = new GameObject[6];
     public string blockType;
 
+    [SerializeField] private float dragMinDistance = 10f;
+    [SerializeField] private float swapDuration = 0.15f;
+    [SerializeField] private AnimationCurve ease = AnimationCurve.EaseInOut(0, 0, 1, 1);
+
+    [SerializeField] private LayerMask tileLayer;
+    [SerializeField] Camera raycam;
+
+    private Vector2 startPressPos;
+    private RectTransform rt;
+    private Collider2D coll;           // 자기 콜라이더
+
+    private bool isMoving;            // 이 블럭 애니메이션 중
+    private bool hasSwappedThisDrag;   // 이번 드래그에서 이미 스왑 시도했는가
+
+    private static readonly float TAN30 = 0.57735026919f;
+
+
+    private static readonly Vector2[] DIR =
+    {
+        new(0.8660254f, 0.5f),  // NE
+        new(0f, 1f),            // N
+        new(-0.8660254f, 0.5f), // NW
+        new(-0.8660254f,-0.5f), // SW
+        new(0f,-1f),            // S
+        new(0.8660254f,-0.5f),  // SE
+    };
+
+    public void SetNeighbor(HexDir dir, GameObject block) { neighbors[(int)dir] = block; }
+    public GameObject GetNeighbor(HexDir dir) => neighbors[(int)dir];
+
+    void Awake()
+    {
+        rt = GetComponent<RectTransform>();
+        coll = GetComponent<Collider2D>();
+        if (!raycam) raycam = Camera.main;
+    }
     void Start()
     {
         
@@ -37,16 +83,137 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
 
     public void OnPointerUp(PointerEventData eventData)
     {
-        throw new System.NotImplementedException();
+        hasSwappedThisDrag = false;
+        //throw new System.NotImplementedException();
     }
 
     public void OnPointerDown(PointerEventData eventData)
     {
-        throw new System.NotImplementedException();
+        if (isMoving) return;
+        startPressPos = eventData.position;
+        hasSwappedThisDrag = false;
     }
 
     public void OnDrag(PointerEventData eventData)
     {
-        throw new System.NotImplementedException();
+        if (isMoving || hasSwappedThisDrag) return;
+
+        Vector2 delta = eventData.position - startPressPos;
+        if (delta.sqrMagnitude < dragMinDistance * dragMinDistance) return;
+
+        HexDir dir = ScreenDeltaToHexDir(delta);
+
+        GameObject otherObject = FindAdjacentRay(eventData);
+        if (otherObject == null) return;
+        Block other = otherObject.GetComponent<Block>();
+        if (other == null)
+        {
+            Debug.Log("Select JackBlock");
+            return;
+        }
+
+        hasSwappedThisDrag = true;
+        bool match = false;
+
+        // 레이 재히트 방지
+        if (coll) coll.enabled = false;
+        if (other.coll) other.coll.enabled = false;
+
+        isMoving = true; 
+        other.isMoving = true;
+
+        Vector2 from = rt.anchoredPosition;
+        Vector2 to = other.rt.anchoredPosition;
+        float dist = Vector2.Distance(from, to);
+        
+        //인접한 거리아닌데도 교환되는 버그 있음
+        //Debug.Log(BoardManager.NeigborDist);
+        //if (dist > BoardManager.NeigborDist) return;
+
+        StartCoroutine(SwapBlock(this, other, match));
+    }
+
+    private IEnumerator SwapBlock(Block a, Block b, bool match)
+    {
+        Vector2 aStart = a.rt.anchoredPosition;
+        Vector2 bStart = b.rt.anchoredPosition;
+        Vector2 aTarget = bStart;
+        Vector2 bTarget = aStart;
+
+        yield return MoveBlocks(a, b, aStart, aTarget, bStart, bTarget, swapDuration);
+        if (!match)
+        {
+            yield return null;
+            yield return MoveBlocks(a, b, aTarget, aStart, bTarget, bStart, swapDuration* 1.1f);
+        }
+        if (a.coll) a.coll.enabled = true;
+        if (b.coll) b.coll.enabled = true;
+
+        a.isMoving = false;
+        b.isMoving = false;
+    }
+    private IEnumerator MoveBlocks(Block a, Block b, Vector2 aFrom, Vector2 aTo, Vector2 bFrom, Vector2 bTo,float duration )
+    {
+        float t = 0f;
+
+        while(t < 1f)
+        {
+            t += Time.deltaTime / Mathf.Max(duration, 0.0001f);
+            float e = ease.Evaluate(Mathf.Clamp01(t));
+            a.rt.anchoredPosition = Vector2.Lerp(aFrom, aTo, e);
+            b.rt.anchoredPosition = Vector2.Lerp(bFrom, bTo, e);
+            yield return null;
+        }
+
+        a.rt.anchoredPosition = aTo;
+        b.rt.anchoredPosition = bTo;
+    }
+
+    private HexDir ScreenDeltaToHexDir(Vector2 delta)
+    {
+        float dx = delta.x;
+        float dy = delta.y;
+
+        //수평일경우
+        if (Mathf.Abs(dy) < 1e-5f)
+        {
+            return (dx >= 0f) ? HexDir.SE : HexDir.SW;
+        }
+
+        if (dy > 0f) //상단
+        {
+            if (Mathf.Abs(dx) <= TAN30 * dy) return HexDir.N;
+            return (dx > 0f) ? HexDir.NE : HexDir.NW;
+        }
+        else //하단
+        {
+            float ady = -dy;
+            if (Mathf.Abs(dx) <= TAN30 * ady) return HexDir.S;
+            return (dx > 0f) ? HexDir.SE : HexDir.SW;
+        }
+    }
+
+    public GameObject FindAdjacentRay(PointerEventData eventData)
+    {
+        var results = new List<RaycastResult>();
+        EventSystem.current.RaycastAll(eventData, results);
+        Debug.Log(results.Count);
+        if (results.Count == 0) return null;
+
+        GameObject pick = null;
+        Vector2 myCenter = coll.bounds.center;
+
+        foreach (var r in results)
+        {
+            if (!r.gameObject) continue;
+            if (r.gameObject == gameObject) continue;             // 자기 자신 제외
+            pick = r.gameObject;
+            break; // 맨 위에 있는 것 하나만
+        }
+        if (!pick) return null;
+
+        
+
+        return pick;
     }
 }

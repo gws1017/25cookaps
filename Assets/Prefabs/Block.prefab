@@ -13,7 +13,7 @@ GameObject:
   - component: {fileID: 2686764952045647918}
   - component: {fileID: 5571089237173809253}
   - component: {fileID: 5233165883878731318}
-  m_Layer: 5
+  m_Layer: 6
   m_Name: Block
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -121,7 +121,7 @@ BoxCollider2D:
     drawMode: 0
     adaptiveTiling: 0
   m_AutoTiling: 0
-  m_Size: {x: 10, y: 10}
+  m_Size: {x: 12, y: 12}
   m_EdgeRadius: 0
 --- !u!114 &5233165883878731318
 MonoBehaviour:
@@ -143,3 +143,33 @@ MonoBehaviour:
   - {fileID: 0}
   - {fileID: 0}
   blockType: 
+  dragMinDistance: 15
+  swapDuration: 0.15
+  ease:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 1
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  tileLayer:
+    serializedVersion: 2
+    m_Bits: 64
+  raycam: {fileID: 0}
