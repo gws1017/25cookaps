@@ -1707,8 +1707,16 @@ MonoBehaviour:
   - {fileID: 1286970907}
   - {fileID: 1425237343}
   anchorsLocalContainer: []
-  neighborAnchorA: {fileID: 58410776}
-  neighborAnchorB: {fileID: 1056128962}
+  neighborAnchorA: {fileID: 1056128962}
+  neighborAnchorB: {fileID: 58410776}
+  createBlockLines:
+  - {fileID: 792101380}
+  - {fileID: 1903857029}
+  - {fileID: 393450786}
+  - {fileID: 1208836147}
+  - {fileID: 1286970907}
+  - {fileID: 1425237343}
+  - {fileID: 1628857815}
   score: 0
 --- !u!1 &883430522
 GameObject:

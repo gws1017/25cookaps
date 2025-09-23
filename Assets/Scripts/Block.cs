@@ -134,6 +134,25 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
         StartCoroutine(SwapBlock(this, other));
     }
 
+    public List<HashSet<Block>> CollectMatchesAroundSelf()
+    {
+        var result = new List<HashSet<Block>>();
+
+        void TryCollect(HexDir a, HexDir b)
+        {
+            var set = new HashSet<Block>();
+            CountDir(this, DIR[(int)a], set);
+            CountDir(this, DIR[(int)b], set);
+            if (set.Count >= 3) result.Add(set);
+        }
+
+        TryCollect(HexDir.NE, HexDir.SW);
+        TryCollect(HexDir.N, HexDir.S);
+        TryCollect(HexDir.NW, HexDir.SE);
+
+        return result;
+    }
+
     private bool IsMatch(Block block)
     {
         HashSet<Block> matched = new HashSet<Block>();

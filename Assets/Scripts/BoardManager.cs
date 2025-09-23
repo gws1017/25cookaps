@@ -40,10 +40,15 @@ public class BoardManager : MonoBehaviour
     [SerializeField] private RectTransform blockContainer;
 
     [SerializeField] private List<RectTransform> anchors;
-    [SerializeField] private List<RectTransform> createBlockLines;
     [SerializeField] private List<Vector2> anchorsLocalContainer;
     [SerializeField] private RectTransform neighborAnchorA;
     [SerializeField] private RectTransform neighborAnchorB;
+
+    [Header("Create")]
+    [SerializeField] private List<RectTransform> createBlockLines;
+    private int[] createAnchorIndices;
+    private string[][] pool;
+    private int[] poolRowPtr;
 
     [Header("Game Info")]
     [SerializeField] private int score = 0;
@@ -53,6 +58,9 @@ public class BoardManager : MonoBehaviour
     private BoardData mapData;
     private Vector2 southStepLocal;
     private const float AnchorSnapEps = 0.5f;
+
+    private bool isCascading = false;
+    private bool spawnedThisCycle = false;
 
     public void IncreamentScore(int cnt) { score += cnt * BASIC_SCORE; }
 
@@ -65,11 +73,14 @@ public class BoardManager : MonoBehaviour
         TextAsset mapJson = Resources.Load<TextAsset>("Json/boardMap");
         mapData = JsonConvert.DeserializeObject<BoardData>(mapJson.text);
 
+        pool = mapData.root[0].pool;
+        
+
         InitializeBoard(mapData.root[0].board);
     }
     public void DestroyBlock(HashSet<Block> matched)
     {
-        StartCoroutine(DestroyBlockCorutine(matched));
+        StartCoroutine(CascadeUntilStableThenRefill(matched));
     }
     public bool CheckDropBlock()
     {
@@ -127,6 +138,7 @@ public class BoardManager : MonoBehaviour
         return moves.Count > 0;
     }
 
+    #region Private
     private void InitializeBoard(string[][] boardMap)
     {
         int rCnt = boardMap.Length;
@@ -144,6 +156,8 @@ public class BoardManager : MonoBehaviour
         }
 
         southStepLocal = ToContainerLocal(neighborAnchorB) - ToContainerLocal(neighborAnchorA);
+
+        InitializeCreateAnchor();
 
         int startidx = 0;
         for(int i =0; i< rCnt; ++i)
@@ -175,6 +189,23 @@ public class BoardManager : MonoBehaviour
                 }
             }
         }
+    }
+
+    private void InitializeCreateAnchor()
+    {
+        if (createBlockLines == null) return;
+
+        createAnchorIndices = new int[createBlockLines.Count];
+
+        for (int i = 0; i < createBlockLines.Count; ++i)
+        {
+            int idx = GetClosestAnchorIndex(ToContainerLocal(createBlockLines[i]));
+            createAnchorIndices[i] = idx;
+        }
+
+        int colCount = createAnchorIndices != null ? createAnchorIndices.Length : 0;
+        poolRowPtr = new int[colCount];
+        for (int c = 0; c < colCount; ++c) poolRowPtr[c] = 0;
     }
 
     private int GetClosestAnchorIndex(Vector2 anchoredPosition)
@@ -211,6 +242,103 @@ public class BoardManager : MonoBehaviour
                 southIndex = near;
                 return true;
             }
+        }
+        return false;
+    }
+
+    private HashSet<Block> FindAnyMatchesOnBoard()
+    {
+        var all = new HashSet<Block>();
+        var blocks = FindObjectsByType<Block>(FindObjectsSortMode.None);
+
+        foreach (var block in blocks)
+        {
+            if (!block) continue;
+            var lines = block.CollectMatchesAroundSelf();
+            foreach (var line in lines)
+                foreach (var x in line)
+                    all.Add(x);
+        }
+        return all.Count > 0 ? all : null;
+    }
+
+    private string PullNextTokenForColumn(int col)
+    {
+        if (pool == null || pool.Length == 0) return null;
+        if (poolRowPtr == null) return null;
+        if (col < 0 || col >= poolRowPtr.Length) return null;
+
+        int r = poolRowPtr[col];
+        while (r < pool.Length)
+        {
+            var row = pool[r];
+            
+            if (row != null && col < row.Length)
+            {
+                string tok = row[col];
+                if (!string.IsNullOrEmpty(tok) && tok != ".")
+                {
+                    row[col] = ".";       // 소비 마킹
+                    poolRowPtr[col] = r;  // 현재 행을 가리킨 상태 유지
+                    return tok;
+                }
+            }
+            r++; // 이 열에서는 다음 행을 보자
+            poolRowPtr[col] = r;
+        }
+        return null; // 이 열은 더 이상 공급할 블록이 없음
+    }
+
+    private bool SpawnOnceByColumns()
+    {
+        if (createAnchorIndices == null || createAnchorIndices.Length == 0) return false;
+
+        bool spawnedAny = false;
+        int colCount = createAnchorIndices.Length;
+
+        for (int c = 0; c < colCount; ++c)
+        {
+            int anchorIndex = createAnchorIndices[c];
+            if (anchorIndex < 0) continue;
+
+            if (IsAnchorOccupied(anchorIndex)) continue; // 꽉 차있으면 패스
+
+            string tok = PullNextTokenForColumn(c);
+            if (string.IsNullOrEmpty(tok)) continue;     // 이 열에 공급할 게 없음
+
+            // 스폰
+            GameObject prefab = (tok == "jack") ? jackBlockPrefab : blockPrefab;
+            GameObject go = Instantiate(prefab, blockContainer);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchoredPosition = anchorsLocalContainer[anchorIndex];
+
+            var block = go.GetComponent<Block>();
+            if (block) block.SetBlockTexture(tok);
+
+            spawnedAny = true;
+        }
+
+        return spawnedAny;
+    }
+
+    private bool IsAnchorOccupied(int anchorIndex)
+    {
+        if (anchorIndex < 0) return true;
+
+        // 블럭들
+        foreach (var block in FindObjectsByType<Block>(FindObjectsSortMode.None))
+        {
+            if (!block) continue;
+            int idx = GetClosestAnchorIndex(block.GetRectTransform.anchoredPosition);
+            if (idx == anchorIndex) return true;
+        }
+        // 잭블럭들
+        foreach (var jack in GameObject.FindGameObjectsWithTag("Jack"))
+        {
+            var rt = jack.GetComponent<RectTransform>();
+            if (!rt) continue;
+            int idx = GetClosestAnchorIndex(rt.anchoredPosition);
+            if (idx == anchorIndex) return true;
         }
         return false;
     }
@@ -307,4 +435,77 @@ public class BoardManager : MonoBehaviour
 
         rt.anchoredPosition = target;
     }
+
+    private IEnumerator RefillFromPoolUntilBlocked(float dropDuration = 0.15f)
+    {
+        bool anySpawned = false;
+        while (true)
+        {
+            bool spawned = SpawnOnceByColumns(); // 이번 패스에 1개 이상 생성?
+            anySpawned |= spawned;               // 누적
+
+            if (!spawned) break;
+
+            yield return null;
+            yield return StartCoroutine(RepeatDropBlock(dropDuration));
+        }
+        spawnedThisCycle = anySpawned;
+    }
+
+    private IEnumerator StabilizeWithoutSpawn(HashSet<Block> seed = null)
+    {
+        while (true)
+        {
+            //드랍
+            yield return StartCoroutine(RepeatDropBlock());
+
+            //매치 검사
+            var matches = (seed != null && seed.Count > 0) ? seed : FindAnyMatchesOnBoard();
+            seed = null;
+
+            if (matches != null && matches.Count > 0)
+            {
+                //파괴
+                yield return StartCoroutine(DestroyBlockCorutine(matches));
+                // 파괴하면 다시 루프 처음으로 돌아가 드랍 → 매치 검사 반복
+                continue;
+            }
+
+            yield break;
+        }
+    }
+
+    private IEnumerator CascadeUntilStableThenRefill(HashSet<Block> seed)
+    {
+        if (isCascading) yield break;
+        isCascading = true;
+
+        while (true)
+        {
+            //드랍↔연쇄파괴
+            yield return StartCoroutine(StabilizeWithoutSpawn(seed));
+            seed = null;
+            yield return null;
+            //리필
+            spawnedThisCycle = false;
+            yield return StartCoroutine(RefillFromPoolUntilBlocked());
+            yield return null;
+
+            //추가 생성된 블럭 파괴 체크
+            yield return StartCoroutine(StabilizeWithoutSpawn(seed));
+            yield return null;
+
+            // 이번 사이클에 아무것도 못 채웠으면 종료
+            if (!spawnedThisCycle) break;
+        }
+
+        isCascading = false;
+    }
+    [ContextMenu("Refill From Pool (Try)")]
+    private void DebugRefillFromPool()
+    {
+        StartCoroutine(RefillFromPoolUntilBlocked());
+    }
+
+    #endregion
 }
