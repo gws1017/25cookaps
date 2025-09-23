@@ -45,8 +45,9 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
         new(0.8660254f,-0.5f),  // SE
     };
 
-    public void SetNeighbor(HexDir dir, GameObject block) { neighbors[(int)dir] = block; }
-    public GameObject GetNeighbor(HexDir dir) => neighbors[(int)dir];
+    public static Vector2 GetHexDirVector2(HexDir dir) { return DIR[(int)dir]; }
+
+    public RectTransform GetRectTransform => rt;
 
     void Awake()
     {
@@ -104,7 +105,7 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
 
         HexDir dir = ScreenDeltaToHexDir(delta);
 
-        GameObject otherObject = FindAdjacentRay(eventData);
+        GameObject otherObject = GetAdjacentBlockByMouse(eventData);
         if (otherObject == null) return;
         Block other = otherObject.GetComponent<Block>();
         if (other == null)
@@ -142,7 +143,7 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
         int lineAntiDiag = matched.Count;
         if (lineAntiDiag >= 3)
         {
-            StartCoroutine(DestroyBlock(matched));
+            BoardManager.Instance.DestroyBlock(matched);
             return true;
         }
         else matched.Clear();
@@ -152,7 +153,7 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
         int lineCol = matched.Count;
         if (lineCol >= 3)
         {
-            StartCoroutine(DestroyBlock(matched));
+            BoardManager.Instance.DestroyBlock(matched);
             return true;
         }
         else matched.Clear();
@@ -162,7 +163,7 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
         int lineDiag = matched.Count;
         if (lineDiag >= 3)
         {
-            StartCoroutine(DestroyBlock(matched));
+            BoardManager.Instance.DestroyBlock(matched);
             return true;
         }
         else matched.Clear();
@@ -187,7 +188,7 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
 
     }
 
-    private Block FindNextNeighbor(Block from,Vector2 dir)
+    public Block FindNextNeighbor(Block from,Vector2 dir)
     {
         Vector2 origin = from.coll.bounds.center;
 
@@ -208,19 +209,7 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
         return neighbor;
     }
 
-    private IEnumerator DestroyBlock(HashSet<Block> matched)
-    {
-
-        var list = new List<Block>(matched);
-        BoardManager.Instance.IncreamentScore(list.Count);
-        foreach (var block in list)
-        {
-            if (block)
-                Destroy(block.gameObject);
-
-        }
-        yield return null;
-    }
+    
 
     private IEnumerator SwapBlock(Block a, Block b)
     {
@@ -238,6 +227,8 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
             yield return null;
             yield return MoveBlocks(a, b, aTarget, aStart, bTarget, bStart, swapDuration* 1.1f);
         }
+
+        
         if (a.coll) a.coll.enabled = true;
         if (b.coll) b.coll.enabled = true;
 
@@ -285,7 +276,7 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
         }
     }
 
-    public GameObject FindAdjacentRay(PointerEventData eventData)
+    public GameObject GetAdjacentBlockByMouse(PointerEventData eventData)
     {
         var results = new List<RaycastResult>();
         EventSystem.current.RaycastAll(eventData, results);
