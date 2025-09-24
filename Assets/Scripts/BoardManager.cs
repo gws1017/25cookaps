@@ -1,4 +1,4 @@
-using NUnit.Framework;
+ï»¿using NUnit.Framework;
 using System.Collections.Generic;
 using UnityEngine.UI;
 using UnityEngine;
@@ -31,6 +31,7 @@ public class BoardManager : MonoBehaviour
     #endregion
     public static float NeigborDist { get; private set; }
     public const int BASIC_SCORE = 20;
+    public const int JACK_SCORE = 300;
 
     [Header("Prefab")]
     [SerializeField] private GameObject blockPrefab;
@@ -52,6 +53,11 @@ public class BoardManager : MonoBehaviour
 
     [Header("Game Info")]
     [SerializeField] private int score = 0;
+    [SerializeField] private int jackGoal = 10;     // ì¸ìŠ¤í™í„°ì—ì„œ ëª©í‘œ ê°œìˆ˜ ì„¸íŒ…
+    [SerializeField] private int jackRemain = 0;
+    [SerializeField] private int comboCount = 0;
+    public int JackRemain => jackRemain;
+    public int JackGoal => jackGoal;
     public int Score => score;
 
     private int[] boardStart;
@@ -62,7 +68,8 @@ public class BoardManager : MonoBehaviour
     private bool isCascading = false;
     private bool spawnedThisCycle = false;
 
-    public void IncreamentScore(int cnt) { score += cnt * BASIC_SCORE; }
+    public void IncreamentScore(int cnt) { score += cnt * BASIC_SCORE * Mathf.Max(1,comboCount-1); }
+    public void IncreamentJackScore(int cnt) { score += cnt * JACK_SCORE; }
 
     private void Awake()
     {
@@ -74,7 +81,8 @@ public class BoardManager : MonoBehaviour
         mapData = JsonConvert.DeserializeObject<BoardData>(mapJson.text);
 
         pool = mapData.root[0].pool;
-        
+
+        jackRemain = jackGoal;
 
         InitializeBoard(mapData.root[0].board);
     }
@@ -88,7 +96,7 @@ public class BoardManager : MonoBehaviour
         HashSet<int> occupied = new HashSet<int>();
         Dictionary<Block, int> blockIndex = new Dictionary<Block, int>();
 
-        //º¸µå¿¡ ÀÖ´Â ºí·°°ú ¾ŞÄ¿¸¦ ÀÎµ¦½º·Î ¿¬°á
+        //ë³´ë“œì— ìˆëŠ” ë¸”ëŸ­ê³¼ ì•µì»¤ë¥¼ ì¸ë±ìŠ¤ë¡œ ì—°ê²°
         foreach (Block block in blocks)
         {
             if (!block) continue;
@@ -102,7 +110,7 @@ public class BoardManager : MonoBehaviour
             }
         }
 
-        //º¸µå¿¡ ÀÖ´Â Àèºí·°°ú ¾ŞÄ¿¸¦ ÀÎµ¦½º·Î ¿¬°á
+        //ë³´ë“œì— ìˆëŠ” ì­ë¸”ëŸ­ê³¼ ì•µì»¤ë¥¼ ì¸ë±ìŠ¤ë¡œ ì—°ê²°
         var jacks = GameObject.FindGameObjectsWithTag("Jack");
         foreach (var jack in jacks)
         {
@@ -147,7 +155,7 @@ public class BoardManager : MonoBehaviour
 
         CalculateNeighborDist();
 
-        //¾ŞÄ¿À§Ä¡¸¦ ÄÁÅ×ÀÌ³Ê ±âÁØ ÁÂÇ¥°è·Î º¯È¯
+        //ì•µì»¤ìœ„ì¹˜ë¥¼ ì»¨í…Œì´ë„ˆ ê¸°ì¤€ ì¢Œí‘œê³„ë¡œ ë³€í™˜
         anchorsLocalContainer = new List<Vector2>(anchors.Count);
 
         foreach(var anchor in anchors)
@@ -278,15 +286,15 @@ public class BoardManager : MonoBehaviour
                 string tok = row[col];
                 if (!string.IsNullOrEmpty(tok) && tok != ".")
                 {
-                    row[col] = ".";       // ¼Òºñ ¸¶Å·
-                    poolRowPtr[col] = r;  // ÇöÀç ÇàÀ» °¡¸®Å² »óÅÂ À¯Áö
+                    row[col] = ".";       // ì†Œë¹„ ë§ˆí‚¹
+                    poolRowPtr[col] = r;  // í˜„ì¬ í–‰ì„ ê°€ë¦¬í‚¨ ìƒíƒœ ìœ ì§€
                     return tok;
                 }
             }
-            r++; // ÀÌ ¿­¿¡¼­´Â ´ÙÀ½ ÇàÀ» º¸ÀÚ
+            r++; // ì´ ì—´ì—ì„œëŠ” ë‹¤ìŒ í–‰ì„ ë³´ì
             poolRowPtr[col] = r;
         }
-        return null; // ÀÌ ¿­Àº ´õ ÀÌ»ó °ø±ŞÇÒ ºí·ÏÀÌ ¾øÀ½
+        return null; // ì´ ì—´ì€ ë” ì´ìƒ ê³µê¸‰í•  ë¸”ë¡ì´ ì—†ìŒ
     }
 
     private bool SpawnOnceByColumns()
@@ -301,12 +309,12 @@ public class BoardManager : MonoBehaviour
             int anchorIndex = createAnchorIndices[c];
             if (anchorIndex < 0) continue;
 
-            if (IsAnchorOccupied(anchorIndex)) continue; // ²Ë Â÷ÀÖÀ¸¸é ÆĞ½º
+            if (IsAnchorOccupied(anchorIndex)) continue; // ê½‰ ì°¨ìˆìœ¼ë©´ íŒ¨ìŠ¤
 
             string tok = PullNextTokenForColumn(c);
-            if (string.IsNullOrEmpty(tok)) continue;     // ÀÌ ¿­¿¡ °ø±ŞÇÒ °Ô ¾øÀ½
+            if (string.IsNullOrEmpty(tok)) continue;     // ì´ ì—´ì— ê³µê¸‰í•  ê²Œ ì—†ìŒ
 
-            // ½ºÆù
+            // ìŠ¤í°
             GameObject prefab = (tok == "jack") ? jackBlockPrefab : blockPrefab;
             GameObject go = Instantiate(prefab, blockContainer);
             var rt = go.GetComponent<RectTransform>();
@@ -325,14 +333,14 @@ public class BoardManager : MonoBehaviour
     {
         if (anchorIndex < 0) return true;
 
-        // ºí·°µé
+        // ë¸”ëŸ­ë“¤
         foreach (var block in FindObjectsByType<Block>(FindObjectsSortMode.None))
         {
             if (!block) continue;
             int idx = GetClosestAnchorIndex(block.GetRectTransform.anchoredPosition);
             if (idx == anchorIndex) return true;
         }
-        // Àèºí·°µé
+        // ì­ë¸”ëŸ­ë“¤
         foreach (var jack in GameObject.FindGameObjectsWithTag("Jack"))
         {
             var rt = jack.GetComponent<RectTransform>();
@@ -345,10 +353,24 @@ public class BoardManager : MonoBehaviour
     private void CalculateNeighborDist()
     {
 
-        Vector2 pa = neighborAnchorA.anchoredPosition;
-        Vector2 pb = neighborAnchorB.anchoredPosition;
+        Vector3 wa = neighborAnchorA.TransformPoint(neighborAnchorA.rect.center);
+        Vector3 wb = neighborAnchorB.TransformPoint(neighborAnchorB.rect.center);
 
-        NeigborDist = Vector2.Distance(pa, pb);
+        NeigborDist = Vector2.Distance(wa, wb);
+    }
+
+    private void OnJackCollected(int add = 1)
+    {
+        if (jackRemain <= 0)
+        {
+            Debug.Log($"[Jack] All collected! ({jackRemain}/{jackGoal}) â€“ Level Clear!");
+        }
+        else
+        {
+            jackRemain -= add;
+            IncreamentJackScore(add);
+        }
+        
     }
 
     private int LinearIndex(int i, int j)
@@ -395,7 +417,7 @@ public class BoardManager : MonoBehaviour
         while (pass++ < MaxPass)
         {
             bool moved = CheckDropBlock();
-            if (!moved) break;                  // ´õ ÀÌ»ó ³»·Á°¥ °Ô ¾øÀ¸¸é Á¾·á
+            if (!moved) break;                  // ë” ì´ìƒ ë‚´ë ¤ê°ˆ ê²Œ ì—†ìœ¼ë©´ ì¢…ë£Œ
             if (duration > 0f)
                 yield return new WaitForSeconds(duration);
             else
@@ -404,15 +426,30 @@ public class BoardManager : MonoBehaviour
     }
     private IEnumerator DestroyBlockCorutine(HashSet<Block> matched)
     {
-
         var list = new List<Block>(matched);
-        IncreamentScore(list.Count);
+
+        var jackSet = new HashSet<GameObject>();
+        foreach (var block in list)
+        {
+            if (!block) continue;
+            var around = block.FindAdjacentJacks();
+            foreach (var j in around)
+                if (j) jackSet.Add(j);
+        }
+
+        if (jackSet.Count > 0)
+        {
+            //Jack Animation
+            OnJackCollected(jackSet.Count);
+        }
+
+
         foreach (var block in list)
         {
             if (block)
                 Destroy(block.gameObject);
-
         }
+        IncreamentScore(list.Count);
 
         yield return null;
 
@@ -441,8 +478,8 @@ public class BoardManager : MonoBehaviour
         bool anySpawned = false;
         while (true)
         {
-            bool spawned = SpawnOnceByColumns(); // ÀÌ¹ø ÆĞ½º¿¡ 1°³ ÀÌ»ó »ı¼º?
-            anySpawned |= spawned;               // ´©Àû
+            bool spawned = SpawnOnceByColumns(); // ì´ë²ˆ íŒ¨ìŠ¤ì— 1ê°œ ì´ìƒ ìƒì„±?
+            anySpawned |= spawned;               // ëˆ„ì 
 
             if (!spawned) break;
 
@@ -456,18 +493,19 @@ public class BoardManager : MonoBehaviour
     {
         while (true)
         {
-            //µå¶ø
+            //ë“œë
             yield return StartCoroutine(RepeatDropBlock());
 
-            //¸ÅÄ¡ °Ë»ç
+            //ë§¤ì¹˜ ê²€ì‚¬
             var matches = (seed != null && seed.Count > 0) ? seed : FindAnyMatchesOnBoard();
             seed = null;
 
             if (matches != null && matches.Count > 0)
             {
-                //ÆÄ±«
+                comboCount++;
+                //íŒŒê´´
                 yield return StartCoroutine(DestroyBlockCorutine(matches));
-                // ÆÄ±«ÇÏ¸é ´Ù½Ã ·çÇÁ Ã³À½À¸·Î µ¹¾Æ°¡ µå¶ø ¡æ ¸ÅÄ¡ °Ë»ç ¹İº¹
+                // íŒŒê´´í•˜ë©´ ë‹¤ì‹œ ë£¨í”„ ì²˜ìŒìœ¼ë¡œ ëŒì•„ê°€ ë“œë â†’ ë§¤ì¹˜ ê²€ì‚¬ ë°˜ë³µ
                 continue;
             }
 
@@ -480,25 +518,27 @@ public class BoardManager : MonoBehaviour
         if (isCascading) yield break;
         isCascading = true;
 
+        comboCount = 0;
         while (true)
         {
-            //µå¶ø¡ê¿¬¼âÆÄ±«
+            //ë“œëâ†”ì—°ì‡„íŒŒê´´
             yield return StartCoroutine(StabilizeWithoutSpawn(seed));
             seed = null;
             yield return null;
-            //¸®ÇÊ
+            //ë¦¬í•„
             spawnedThisCycle = false;
             yield return StartCoroutine(RefillFromPoolUntilBlocked());
             yield return null;
 
-            //Ãß°¡ »ı¼ºµÈ ºí·° ÆÄ±« Ã¼Å©
+            //ì¶”ê°€ ìƒì„±ëœ ë¸”ëŸ­ íŒŒê´´ ì²´í¬
             yield return StartCoroutine(StabilizeWithoutSpawn(seed));
             yield return null;
 
-            // ÀÌ¹ø »çÀÌÅ¬¿¡ ¾Æ¹«°Íµµ ¸ø Ã¤¿üÀ¸¸é Á¾·á
+            // ì´ë²ˆ ì‚¬ì´í´ì— ì•„ë¬´ê²ƒë„ ëª» ì±„ì› ìœ¼ë©´ ì¢…ë£Œ
             if (!spawnedThisCycle) break;
         }
 
+        comboCount = 0;
         isCascading = false;
     }
     [ContextMenu("Refill From Pool (Try)")]

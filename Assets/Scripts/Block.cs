@@ -12,7 +12,7 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
 {
     public enum HexDir
     {
-        NE,N,NW,SW, S, SE
+        NE, N, NW, SW, S, SE
     }
 
     [SerializeField] private GameObject[] neighbors = new GameObject[6];
@@ -55,17 +55,6 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
         coll = GetComponent<Collider2D>();
         if (!raycam) raycam = Camera.main;
     }
-    void Start()
-    {
-        
-    }
-
-
-    void Update()
-    {
-        
-    }
-
     public void SetBlockTexture(string token)
     {
         blockType = token;
@@ -120,13 +109,13 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
         if (coll) coll.enabled = false;
         if (other.coll) other.coll.enabled = false;
 
-        isMoving = true; 
+        isMoving = true;
         other.isMoving = true;
 
         Vector2 from = rt.anchoredPosition;
         Vector2 to = other.rt.anchoredPosition;
         float dist = Vector2.Distance(from, to);
-        
+
         //인접한 거리아닌데도 교환되는 버그 있음
         //Debug.Log(BoardManager.NeigborDist);
         //if (dist > BoardManager.NeigborDist) return;
@@ -152,6 +141,35 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
 
         return result;
     }
+
+    public IEnumerable<GameObject> FindAdjacentJacks()
+    {
+        var result = new HashSet<GameObject>();
+
+        float d = BoardManager.NeigborDist;     // 한 칸 거리
+        float r = d;                    // 칸 중심 근처만 잡는 작은 반경
+
+        Vector2 center = rt.TransformPoint(rt.rect.center);
+
+        var hits = Physics2D.OverlapCircleAll(center, r); // 레이어 굳이 제한 X
+        const float MIN = 0.72f;
+        const float MAX = 1.28f;
+        for (int i = 0; i < hits.Length; ++i)
+        {
+            var col = hits[i];
+            var go = hits[i].gameObject;
+            if (go.CompareTag("Jack"))
+            {
+                float dist = Vector2.Distance((Vector2)col.bounds.center, center);
+                if (dist >= d * MIN && dist <= d * MAX)
+                    result.Add(go);             
+            }
+        }
+
+        return result;
+    }
+
+
 
     private bool IsMatch(Block block)
     {
@@ -190,12 +208,12 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
         return false;
     }
 
-    private void CountDir(Block start, Vector2 dir,in HashSet<Block> matched)
+    private void CountDir(Block start, Vector2 dir, in HashSet<Block> matched)
     {
 
         Block curr = start;
         matched.Add(curr);
-        for(int i =0; i< 10; ++i)
+        for (int i = 0; i < 10; ++i)
         {
             Block next = FindNextNeighbor(curr, dir);
             if (next == null) break;
@@ -207,7 +225,7 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
 
     }
 
-    public Block FindNextNeighbor(Block from,Vector2 dir)
+    public Block FindNextNeighbor(Block from, Vector2 dir)
     {
         Vector2 origin = from.coll.bounds.center;
 
@@ -218,7 +236,7 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
         if (hits == null || hits.Length == 0) return null;
 
         Block neighbor = null;
-        foreach (var hit  in hits)
+        foreach (var hit in hits)
         {
             if (hit.collider == from.coll) continue;
             neighbor = hit.collider.GetComponent<Block>();
@@ -228,7 +246,7 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
         return neighbor;
     }
 
-    
+
 
     private IEnumerator SwapBlock(Block a, Block b)
     {
@@ -244,21 +262,21 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
         if (!match)
         {
             yield return null;
-            yield return MoveBlocks(a, b, aTarget, aStart, bTarget, bStart, swapDuration* 1.1f);
+            yield return MoveBlocks(a, b, aTarget, aStart, bTarget, bStart, swapDuration * 1.1f);
         }
 
-        
+
         if (a.coll) a.coll.enabled = true;
         if (b.coll) b.coll.enabled = true;
 
         a.isMoving = false;
         b.isMoving = false;
     }
-    private IEnumerator MoveBlocks(Block a, Block b, Vector2 aFrom, Vector2 aTo, Vector2 bFrom, Vector2 bTo,float duration )
+    private IEnumerator MoveBlocks(Block a, Block b, Vector2 aFrom, Vector2 aTo, Vector2 bFrom, Vector2 bTo, float duration)
     {
         float t = 0f;
 
-        while(t < 1f)
+        while (t < 1f)
         {
             t += Time.deltaTime / Mathf.Max(duration, 0.0001f);
             float e = ease.Evaluate(Mathf.Clamp01(t));
@@ -314,8 +332,23 @@ public class Block : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDra
         }
         if (!pick) return null;
 
-        
+
 
         return pick;
     }
+
+    private static IEnumerable<Vector2> GetAllHexDirs()
+    {
+        // Block.DIR 배열을 그대로 쓰면 됩니다. (NE, N, NW, SW, S, SE)
+        return new[] {
+        GetHexDirVector2(HexDir.NE),
+        GetHexDirVector2(HexDir.N),
+        GetHexDirVector2(HexDir.NW),
+        GetHexDirVector2(HexDir.SW),
+        GetHexDirVector2(HexDir.S),
+        GetHexDirVector2(HexDir.SE),
+    };
+    }
 }
+
+
