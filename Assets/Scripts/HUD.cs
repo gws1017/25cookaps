@@ -6,6 +6,7 @@ public class HUD : MonoBehaviour
 {
     [SerializeField] Text scoreText;
     [SerializeField] TMP_Text jackGoalText;
+    [SerializeField] GameObject clearUIObject;
 
     // Update is called once per frame
     void Update()
@@ -18,5 +19,10 @@ public class HUD : MonoBehaviour
         {
             scoreText.text = BoardManager.Instance.Score.ToString();
         }
+    }
+
+    public void ShowClearUI()
+    {
+        clearUIObject.SetActive(true);
     }
 }

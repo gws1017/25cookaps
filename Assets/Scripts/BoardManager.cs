@@ -6,6 +6,7 @@ using Newtonsoft.Json;
 using static UnityEngine.GraphicsBuffer;
 using UnityEngine.LightTransport;
 using System.Collections;
+using UnityEngine.InputSystem.HID;
 
 [System.Serializable]
 public class Board
@@ -33,6 +34,7 @@ public class BoardManager : MonoBehaviour
     public const int BASIC_SCORE = 20;
     public const int JACK_SCORE = 300;
 
+    [SerializeField] private HUD hud;
     [Header("Prefab")]
     [SerializeField] private GameObject blockPrefab;
     [SerializeField] private GameObject jackBlockPrefab;
@@ -361,14 +363,16 @@ public class BoardManager : MonoBehaviour
 
     private void OnJackCollected(int add = 1)
     {
-        if (jackRemain <= 0)
-        {
-            Debug.Log($"[Jack] All collected! ({jackRemain}/{jackGoal}) – Level Clear!");
-        }
-        else
+        if (jackRemain >= 1)
         {
             jackRemain -= add;
             IncreamentJackScore(add);
+            
+        }
+        if (jackRemain <= 0)
+        {
+            hud.ShowClearUI();
+            Debug.Log($"[Jack] All collected! ({jackRemain}/{jackGoal}) – Level Clear!");
         }
         
     }
