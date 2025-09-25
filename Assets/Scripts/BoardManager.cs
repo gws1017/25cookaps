@@ -1,12 +1,7 @@
-﻿using NUnit.Framework;
-using System.Collections.Generic;
-using UnityEngine.UI;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using Newtonsoft.Json;
-using static UnityEngine.GraphicsBuffer;
-using UnityEngine.LightTransport;
 using System.Collections;
-using UnityEngine.InputSystem.HID;
 
 [System.Serializable]
 public class Board
